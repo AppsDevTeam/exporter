@@ -29,6 +29,9 @@ final readonly class ExportRequest
 	 * @param bool $forceBackground vynuti background zpracovani + e-mail
 	 *        i pod syncRowLimit (automaticke reporty z cronu, kde neni
 	 *        nikdo, kdo by si soubor stahl synchronne)
+	 * @param int|null $fileRetentionDays jak dlouho soubor lezi, nez ho smaze
+	 *        exporter:purge-files; null = vychozi z konfigurace. Pro exporty,
+	 *        ktere se stahuji pozdeji nez bezne (napr. archiv po ukonceni smlouvy)
 	 */
 	public function __construct(
 		public string $identifier,
@@ -36,7 +39,11 @@ final readonly class ExportRequest
 		public ExportFileGenerator|BatchedExportFileGenerator $generator,
 		public ?string $email = null,
 		public bool $forceBackground = false,
+		public ?int $fileRetentionDays = null,
 	) {
+		if ($fileRetentionDays !== null && $fileRetentionDays < 1) {
+			throw new \InvalidArgumentException('fileRetentionDays musi byt kladne cislo.');
+		}
 		$this->sections = is_array($sections) ? array_values($sections) : [$sections];
 	}
 }

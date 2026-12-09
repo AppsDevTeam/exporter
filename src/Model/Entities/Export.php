@@ -54,6 +54,10 @@ interface Export
 	public function getFilesPurgedAt(): ?DateTimeImmutable;
 	public function setFilesPurgedAt(?DateTimeImmutable $filesPurgedAt): static;
 
+	/** vlastni retence souboru ve dnech; null = vychozi z konfigurace */
+	public function getFileRetentionDays(): ?int;
+	public function setFileRetentionDays(?int $fileRetentionDays): static;
+
 	public function getCreatedAt(): DateTimeImmutable;
 	public function setCreatedAt(DateTimeImmutable $createdAt): static;
 }
