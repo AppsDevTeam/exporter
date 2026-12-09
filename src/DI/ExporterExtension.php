@@ -47,9 +47,11 @@ class ExporterExtension extends CompilerExtension
 			// po kazde davce uvolni nactene entity, takze mensi davka = nizsi peak
 			'batchSize' => Expect::int(500),
 			// callbacky udalosti, napr. onExport: [[@nejakaSluzba, exportProbehl]]
-			// - viz Exporter::$onExport a $onDownload
+			// - viz Exporter::$onExport, $onProcessed, $onDownload a $onFilesPurged
 			'onExport' => Expect::listOf('mixed'),
+			'onProcessed' => Expect::listOf('mixed'),
 			'onDownload' => Expect::listOf('mixed'),
+			'onFilesPurged' => Expect::listOf('mixed'),
 		]);
 	}
 
@@ -70,8 +72,14 @@ class ExporterExtension extends CompilerExtension
 		foreach ($config->onExport as $callback) {
 			$exporter->addSetup('$onExport[]', [$callback]);
 		}
+		foreach ($config->onProcessed as $callback) {
+			$exporter->addSetup('$onProcessed[]', [$callback]);
+		}
 		foreach ($config->onDownload as $callback) {
 			$exporter->addSetup('$onDownload[]', [$callback]);
+		}
+		foreach ($config->onFilesPurged as $callback) {
+			$exporter->addSetup('$onFilesPurged[]', [$callback]);
 		}
 
 		$builder->addDefinition($this->prefix('purgeExportFilesCommand'))

@@ -27,7 +27,7 @@ use Nette\Utils\Arrays;
  *   - a zavolaji se callbacky $onExport
  *
  * Knihovna sama nic nedokumentuje ani nelogovuje: jen ohlasi udalostmi
- * $onExport a $onDownload, ze se neco stalo, a co s tim - audit, notifikace,
+ * $onExport, $onProcessed, $onDownload a $onFilesPurged, ze se neco stalo, a co s tim - audit, notifikace,
  * statistika - rozhoduje projekt tim, co do nich zaregistruje.
  *
  * Registrace queue callbacku:
@@ -64,6 +64,28 @@ final class Exporter
 	 * @var array<callable(Export $export): void>
 	 */
 	public array $onDownload = [];
+
+	/**
+	 * Export je hotovy - soubor vznikl a pripadny e-mail s odkazem odesel. Vola se
+	 * u synchronniho i background exportu, PRED zapisem processedAt: kdyz callback
+	 * selze, background job se zopakuje cely (soubor, e-mail i callback), stejne
+	 * jako pri neodeslanem e-mailu. Callback proto musi snest opakovani.
+	 *
+	 * Slouzi k tomu, co ma navazat az na hotovy soubor - napr. druhy kanal
+	 * doruceni (SMS s heslem k odkazu) nebo auditni zaznam o odeslani.
+	 *
+	 * @var array<callable(Export $export): void>
+	 */
+	public array $onProcessed = [];
+
+	/**
+	 * Soubor exportu byl smazan (retence, exporter:purge-files). Vola se po smazani
+	 * souboru a zapisu filesPurgedAt - napr. pro auditni zaznam o tom, ze data
+	 * definitivne zmizela.
+	 *
+	 * @var array<callable(Export $export): void>
+	 */
+	public array $onFilesPurged = [];
 
 	/** @var array<class-string, ExportFileGenerator|BatchedExportFileGenerator> */
 	private array $generators = [];
@@ -102,6 +124,7 @@ final class Exporter
 			->setSections($sections)
 			->setGenerator(get_class($request->generator))
 			->setEmail($request->email)
+			->setFileRetentionDays($request->fileRetentionDays)
 			->setInBackground($request->forceBackground || $rowCount > $this->syncRowLimit);
 
 		// Provozni zaznam, $onExport a pripadny job v JEDNE transakci: co si
@@ -118,6 +141,7 @@ final class Exporter
 
 		if (!$export->isInBackground()) {
 			$export = $this->generateFile($export, $request->generator);
+			Arrays::invoke($this->onProcessed, $export);
 			$this->markProcessed($export);
 		}
 
@@ -182,7 +206,8 @@ final class Exporter
 		// selhani odeslani by se pri retry umlcelo tou strazi nahore: soubor by existoval,
 		// job by se tvaril jako dokonceny a odkaz by uzivateli nikdy nedosel. Cena za to je,
 		// ze se soubor pri nedorucenem e-mailu vyrobi znovu - attach() prepisuje, takze se
-		// nic nehromadi.
+		// nic nehromadi. Ze stejneho duvodu se pred processedAt vola i $onProcessed.
+		Arrays::invoke($this->onProcessed, $export);
 		$this->markProcessed($export);
 	}
 
@@ -190,6 +215,9 @@ final class Exporter
 	 * Smaze SOUBORY exportu starsich nez $retentionDays (exportovana data
 	 * nesmi lezet na disku dele, nez je nutne k doruceni). Provozni zaznam
 	 * dostane filesPurgedAt, jinak se nemeni nic.
+	 *
+	 * Export s vlastni retenci (ExportRequest::$fileRetentionDays) se ridi tou,
+	 * $retentionDays plati jen pro ostatni.
 	 */
 	public function purgeFiles(int $retentionDays): int
 	{
@@ -197,7 +225,11 @@ final class Exporter
 		$purged = 0;
 		$exports = $this->em->getRepository($this->em->findEntityClassByInterface(Export::class))
 			->createQueryBuilder('e')
-			->where('e.processedAt < :t')->andWhere('e.filesPurgedAt IS NULL')
+			->where('e.filesPurgedAt IS NULL')
+			->andWhere(
+				'(e.fileRetentionDays IS NULL AND e.processedAt < :t)'
+				. " OR (e.fileRetentionDays IS NOT NULL AND e.processedAt < DATE_SUB(CURRENT_TIMESTAMP(), e.fileRetentionDays, 'DAY'))"
+			)
 			->setParameter('t', $threshold)
 			->getQuery()->getResult();
 
@@ -208,6 +240,7 @@ final class Exporter
 			$this->fileStorage->purge($export);
 			$export->setFilesPurgedAt(new DateTimeImmutable());
 			$this->em->flush();
+			Arrays::invoke($this->onFilesPurged, $export);
 			$purged++;
 		}
 

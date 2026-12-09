@@ -34,6 +34,10 @@ trait ExportTrait
 	#[Column(nullable: true)]
 	protected ?DateTimeImmutable $filesPurgedAt = null;
 
+	/** vlastni retence souboru ve dnech; null = vychozi z konfigurace (fileRetentionDays) */
+	#[Column(nullable: true)]
+	protected ?int $fileRetentionDays = null;
+
 	#[Column]
 	protected DateTimeImmutable $createdAt;
 
@@ -61,6 +65,9 @@ trait ExportTrait
 
 	public function getFilesPurgedAt(): ?DateTimeImmutable { return $this->filesPurgedAt; }
 	public function setFilesPurgedAt(?DateTimeImmutable $filesPurgedAt): static { $this->filesPurgedAt = $filesPurgedAt; return $this; }
+
+	public function getFileRetentionDays(): ?int { return $this->fileRetentionDays; }
+	public function setFileRetentionDays(?int $fileRetentionDays): static { $this->fileRetentionDays = $fileRetentionDays; return $this; }
 
 	public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
 	public function setCreatedAt(DateTimeImmutable $createdAt): static { $this->createdAt = $createdAt; return $this; }

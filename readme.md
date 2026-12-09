@@ -195,6 +195,50 @@ maze soubory starsi nez `fileRetentionDays` (default 7). Auditni zaznam
 zustava po celou svou retenci - jen prijde o soubor; download expirovaneho
 exportu vrati chybu.
 
+Export, ktery se stahuje pozdeji nez bezne (napr. archiv dat po ukonceni
+smlouvy, odkaz plati mesic), si retenci nese sam:
+
+```php
+$this->exporter->export(new ExportRequest(
+    identifier: 'termination-archive',
+    sections: $sections,
+    generator: $archiveGenerator,
+    email: $owner->getEmail(),
+    forceBackground: true,
+    fileRetentionDays: 90,
+));
+```
+
+Ulozi se na `Export` (`fileRetentionDays`) a `exporter:purge-files` se u nej
+ridi touto hodnotou; konfigurace i argument prikazu plati jen pro exporty
+bez vlastni retence.
+
+**Upgrade:** `ExportTrait` ma novy nullable sloupec `fileRetentionDays` -
+aplikace potrebuje migraci (`ALTER TABLE export ADD file_retention_days INT DEFAULT NULL`
+nebo `migrations-diff`).
+
+## Udalosti
+
+Knihovna nic sama nezapisuje - jen ohlasi, co se stalo, a projekt si na to
+navesi audit, notifikace apod.:
+
+| udalost | kdy | typicky |
+|---|---|---|
+| `onExport` | zadani exportu, ve stejne transakci jako `Export` | audit "kdo/kdy/co" |
+| `onProcessed` | soubor vznikl a pripadny e-mail odesel (sync i background), pred zapisem `processedAt` | druhy kanal doruceni (SMS s heslem), audit odeslani |
+| `onDownload` | kazdy vydej souboru (vola presenter pres `fileDownloaded()`) | audit stazeni |
+| `onFilesPurged` | soubor smazan retenci (`exporter:purge-files`) | audit definitivniho smazani dat |
+
+Selhani `onProcessed` zopakuje cely background job (soubor, e-mail i callback),
+stejne jako neodeslany e-mail - callback proto musi snest opakovani.
+
+```neon
+exporter:
+    onExport: [[@App\Model\Export\ExportAuditSubscriber, exported]]
+    onProcessed: [[@App\Model\Archive\ArchiveDelivery, sendPassword]]
+    onFilesPurged: [[@App\Model\Export\ExportAuditSubscriber, purged]]
+```
+
 ## Auditni vlastnosti zaznamu
 
 - vznika VZDY, i pro maly synchronni download
