@@ -35,7 +35,7 @@ class PurgeExportFilesCommand extends Command
 	{
 		$days = (int) ($input->getArgument('days') ?? $this->defaultRetentionDays);
 		$purged = $this->exporter->purgeFiles($days);
-		$output->writeln("Smazano souboru: $purged (starsi nez $days dni)");
+		$output->writeln("Smazano souboru: $purged (starsi nez $days dni)", OutputInterface::VERBOSITY_VERBOSE);
 		return Command::SUCCESS;
 	}
 }

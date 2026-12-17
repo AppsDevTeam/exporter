@@ -193,7 +193,8 @@ Vygenerovane soubory nesmi na disku lezet dele, nez je nutne pro doruceni
 
 maze soubory starsi nez `fileRetentionDays` (default 7). Auditni zaznam
 zustava po celou svou retenci - jen prijde o soubor; download expirovaneho
-exportu vrati chybu.
+exportu vrati chybu. Pocet smazanych souboru vypise jen s `-v`, aby cron
+neposilal e-mail po kazdem behu.
 
 Export, ktery se stahuje pozdeji nez bezne (napr. archiv dat po ukonceni
 smlouvy, odkaz plati mesic), si retenci nese sam:
