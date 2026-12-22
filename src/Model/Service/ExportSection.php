@@ -17,6 +17,10 @@ use Doctrine\ORM\QueryBuilder;
  *  - pole poli (radky) -> vypoctena/agregovana data bez entit; radky se ulozi
  *    PRIMO do provozniho zaznamu (a background je uz nedopocitava) - urceno
  *    pro male souhrny (sales summary apod.), ne pro tisice radku
+ *  - pole poli + $query a $ids -> hotove radky dotazu, ktery exporter znovu
+ *    nacist neumi (viz Exporter::canReload()). Do udalosti $onExport jde jako
+ *    u entit vycet ID a dql, ne obsah radku, a po zpracovani se radky
+ *    z provozniho zaznamu smazou
  */
 final readonly class ExportSection
 {
@@ -26,19 +30,34 @@ final readonly class ExportSection
 	 * @param array $columns ['sloupec' => 'Popisek', ...] pro entity;
 	 *        pro raw radky poradi/nazvy sloupcu vystupu
 	 * @param class-string|null $entityClass povinne jen pro pole ID
+	 * @param QueryObjectInterface|null $query jen pro hotove radky: dotaz, ze ktereho vznikly
+	 * @param list<int|string>|null $ids jen pro hotove radky s $query: ID zaznamu v poradi radku
 	 */
 	public function __construct(
 		public string $name,
 		public QueryObjectInterface|QueryBuilder|array $source,
 		public array $columns,
 		public ?string $entityClass = null,
-	) {}
+		public ?QueryObjectInterface $query = null,
+		public ?array $ids = null,
+	) {
+		if (($query === null) !== ($ids === null)) {
+			throw new \InvalidArgumentException("Sekce '$name': \$query a \$ids se predavaji spolu.");
+		}
+		if ($ids !== null && (!is_array($source) || count($source) !== count($ids))) {
+			throw new \InvalidArgumentException("Sekce '$name': ke kazdemu radku patri prave jedno ID.");
+		}
+	}
 
 	/** Pole poli = raw radky; pole skalaru = seznam ID */
 	public function isRawRows(): bool
 	{
 		if (!is_array($this->source)) {
 			return false;
+		}
+
+		if ($this->query !== null) {
+			return true;
 		}
 
 		// Prazdne pole nema podle ceho poznat, co to melo byt - seznam ID ale vzdy prichazi

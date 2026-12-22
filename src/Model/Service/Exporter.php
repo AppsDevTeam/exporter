@@ -6,6 +6,7 @@ namespace ADT\Exporter\Model\Service;
 
 use ADT\BackgroundQueue\BackgroundQueue;
 use ADT\DoctrineComponents\EntityManager;
+use ADT\DoctrineComponents\QueryObject\QueryObject;
 use ADT\DoctrineComponents\QueryObject\QueryObjectInterface;
 use ADT\Exporter\Model\Entities\Export;
 
@@ -164,6 +165,17 @@ final class Exporter
 		Arrays::invoke($this->onDownload, $export);
 	}
 
+	/**
+	 * Umi exporter radky dotazu znovu nacist podle ID? Nacita je pres svuj
+	 * EntityManager, takze ne u dotazu nad jinym spojenim (napr. oddelene uloziste
+	 * logu) - tam by soubor vysel prazdny. Takovy zdroj predej jako hotove radky
+	 * s $query a $ids, viz ExportSection.
+	 */
+	public function canReload(QueryObject $query): bool
+	{
+		return $query->getEntityManager()?->getConnection() === $this->em->getConnection();
+	}
+
 	/** lokalni cesta souboru pro sync download (FileResponse) */
 	public function getFilePath(Export $export): ?string
 	{
@@ -270,8 +282,24 @@ final class Exporter
 	 */
 	private function markProcessed(Export $export): void
 	{
+		$export->setSections(self::withoutRenderedRows($export->getSections()));
 		$export->setProcessedAt(new DateTimeImmutable());
 		$this->em->flush();
+	}
+
+	/**
+	 * Hotove radky dotazu jsou kopie dat, ktera maji ve svem ulozisti vlastni retenci.
+	 * Po vyrobeni souboru uz k nicemu nejsou, zustava vycet ID.
+	 */
+	private static function withoutRenderedRows(array $sections): array
+	{
+		foreach ($sections as &$section) {
+			if ($section['rows'] !== null && $section['ids'] !== null) {
+				$section['rows'] = null;
+			}
+		}
+
+		return $sections;
 	}
 
 	/**
@@ -422,7 +450,11 @@ final class Exporter
 			'entityClass' => $section['entityClass'],
 			'ids' => $section['ids'],
 			'rows' => $section['rows'],
-			'columns' => $section['columns'],
+			// bunky hotovych radku drzi jen poradi a sloupec JSON v MySQL klice objektu
+			// preradi - hlavicka s klici by se od nich rozesla
+			'columns' => $section['rows'] !== null && $section['ids'] !== null
+				? array_values($section['columns'])
+				: $section['columns'],
 		];
 	}
 
@@ -445,7 +477,7 @@ final class Exporter
 			'entityClass' => $section['entityClass'],
 			'fields' => $fields,
 			'ids' => $section['ids'],
-			'rows' => $section['rows'],
+			'rows' => $section['ids'] === null ? $section['rows'] : null,
 			'dql' => $section['dql'],
 			'parameters' => $section['parameters'],
 		];
@@ -460,6 +492,13 @@ final class Exporter
 
 		if ($section->isRawRows()) {
 			$out['rows'] = array_values($source);
+			if ($section->query !== null) {
+				$query = $section->query->getQuery();
+				$out['entityClass'] = $section->query->getEntityClass();
+				$out['ids'] = $section->ids;
+				$out['dql'] = $query->getDQL();
+				$out['parameters'] = self::serializeParameters($query->getParameters());
+			}
 			return $out;
 		}
 
