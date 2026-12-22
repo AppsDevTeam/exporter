@@ -111,6 +111,22 @@ odpojily entity, se kterymi dal pracuje presenter.
 
 Velikost davky ridi `batchSize` (default 500).
 
+## Dotaz nad jinym spojenim
+
+Exporter si z dotazu ulozi ID a radky podle nich nacte pres svuj EntityManager. Dotaz nad jinym
+spojenim (typicky oddelene uloziste logu) tak znovu nacist neumi a soubor by vysel prazdny -
+pozna se to pres `$exporter->canReload($query)`. Takovy zdroj se predava jako hotove radky
+spolu s dotazem a ID:
+
+```php
+new ExportSection('log', $rows, ['url' => 'URL', 'ip' => 'IP adresa'], query: $query, ids: $ids)
+```
+
+Od agregatu se lisi tim, ze do `$onExport` jde jako u entit vycet ID a dql, ne obsah radku,
+a po vyrobeni souboru se radky z provozniho zaznamu smazou - jsou to kopie dat, ktera maji
+ve svem ulozisti vlastni retenci. Velikost vyberu hlida volajici: radky vznikaji pri zadani
+exportu, ne na pozadi.
+
 ## Akter auditu
 
 Kazdy projekt identifikuje uzivatele jinak - nekde jmeno a e-mail, jinde jen
