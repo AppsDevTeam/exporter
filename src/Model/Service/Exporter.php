@@ -512,7 +512,7 @@ final class Exporter
 		if ($source instanceof QueryObjectInterface) {
 			$query = $source->getQuery();
 			$out['entityClass'] = $source->getEntityClass();
-			$out['ids'] = array_values($source->fetchField('id'));
+			$out['ids'] = $source instanceof QueryObject ? self::fetchOrderedIds($source) : array_values($source->fetchField('id'));
 			$out['dql'] = $query->getDQL();
 			$out['parameters'] = self::serializeParameters($query->getParameters());
 			return $out;
@@ -525,6 +525,23 @@ final class Exporter
 		$out['dql'] = $source->getDQL();
 		$out['parameters'] = self::serializeParameters($source->getParameters());
 		return $out;
+	}
+
+	/**
+	 * ID v poradi dotazu (razeni gridu) - radky se po davkach nacitaji podle nich. fetchField() razeni vynecha,
+	 * soubor by sel v poradi, ve kterem radky vrati databaze. Vazba na kolekci radek zdvoji, plati prvni vyskyt.
+	 *
+	 * @return list<int|string>
+	 */
+	private static function fetchOrderedIds(QueryObject $source): array
+	{
+		$qb = $source->createQueryBuilder();
+		$ids = [];
+		foreach ($qb->select($qb->getRootAliases()[0] . '.id AS id')->getQuery()->getScalarResult() as $row) {
+			$ids[$row['id']] = $row['id'];
+		}
+
+		return array_values($ids);
 	}
 
 	private static function serializeParameters(iterable $parameters): array
