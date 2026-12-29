@@ -93,6 +93,46 @@ class OrderItemQuery extends QueryObject
 	}
 }
 
+/** Řadí podle sloupce ze selectu (AS HIDDEN): b a c dopředu, pak podle názvu */
+class OrderItemHiddenColumnQuery extends OrderItemQuery
+{
+	protected function initSelect(Doctrine\ORM\QueryBuilder $qb): void
+	{
+		$qb->select('e')->addSelect("CASE WHEN e.name IN ('b', 'c') THEN 0 ELSE 1 END AS HIDDEN prio");
+	}
+
+	protected function setDefaultOrder(): void
+	{
+		$this->order = fn(Doctrine\ORM\QueryBuilder $qb) => $qb->orderBy('prio')->addOrderBy('e.name');
+	}
+}
+
+/** initSelect() s parametrem, řazení podle názvu (výchozí) */
+class OrderItemSelectParameterQuery extends OrderItemQuery
+{
+	protected function initSelect(Doctrine\ORM\QueryBuilder $qb): void
+	{
+		$qb->select('e')
+			->addSelect('CASE WHEN e.name = :first THEN 0 ELSE 1 END AS HIDDEN prio')
+			->setParameter('first', 'd');
+	}
+}
+
+/** Hint query objektu - počítá, kolikrát se dotaz s ním sestavil */
+class OrderItemHintQuery extends OrderItemQuery
+{
+	public int $hintCalls = 0;
+
+	protected function init(): void
+	{
+		parent::init();
+		$this->hints['exportTest'] = function () {
+			$this->hintCalls++;
+			return true;
+		};
+	}
+}
+
 final class OrderGenerator implements ExportFileGenerator
 {
 	public function generate(array $sections, string $identifier): string
@@ -176,4 +216,28 @@ test('vazba na kolekci ID nezdvojí, pořadí drží první výskyt', function (
 	$em = orderEntityManager();
 
 	Assert::same([2, 4, 1, 3], exportedIds((new OrderItemQuery($em))->withTags(), $em));
+});
+
+
+test('řazení podle sloupce ze selectu (AS HIDDEN)', function () {
+	$em = orderEntityManager();
+
+	Assert::same([4, 1, 2, 3], exportedIds(new OrderItemHiddenColumnQuery($em), $em));
+});
+
+
+test('parametr nastavený v initSelect()', function () {
+	$em = orderEntityManager();
+
+	Assert::same([2, 4, 1, 3], exportedIds(new OrderItemSelectParameterQuery($em), $em));
+});
+
+
+test('dotaz na ID dostane hinty query objektu', function () {
+	$query = new OrderItemHintQuery(orderEntityManager());
+	// export sestaví s hinty i jiné dotazy, proto jen dotaz na ID
+	$fetchOrderedIds = Closure::bind(fn(QueryObject $source) => self::fetchOrderedIds($source), null, Exporter::class);
+
+	Assert::same([2, 4, 1, 3], $fetchOrderedIds($query));
+	Assert::same(1, $query->hintCalls);
 });

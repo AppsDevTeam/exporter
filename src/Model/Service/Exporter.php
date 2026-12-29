@@ -536,9 +536,19 @@ final class Exporter
 	private static function fetchOrderedIds(QueryObject $source): array
 	{
 		$qb = $source->createQueryBuilder();
+		$alias = $qb->getRootAliases()[0];
+		$select = $alias . '.id AS exportId';
+		// Jen samotna entita se nahradi ID. Jiny select zustava: razeni se muze odkazovat na jeho sloupec (AS HIDDEN)
+		// a parametry initSelect() by bez nej v dotazu nebyly. U DISTINCT MySQL a PostgreSQL odmitnou razeni podle
+		// sloupce, ktery v selectu neni.
+		implode(', ', $qb->getDQLPart('select')) === $alias && !$qb->getDQLPart('distinct')
+			? $qb->select($select)
+			: $qb->addSelect($select);
+
 		$ids = [];
-		foreach ($qb->select($qb->getRootAliases()[0] . '.id AS id')->getQuery()->getScalarResult() as $row) {
-			$ids[$row['id']] = $row['id'];
+		// getQuery() query objektu, ne QueryBuilderu - doplni jeho hinty
+		foreach ($source->getQuery($qb)->getScalarResult() as $row) {
+			$ids[$row['exportId']] = $row['exportId'];
 		}
 
 		return array_values($ids);
