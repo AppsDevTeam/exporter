@@ -512,7 +512,7 @@ final class Exporter
 		if ($source instanceof QueryObjectInterface) {
 			$query = $source->getQuery();
 			$out['entityClass'] = $source->getEntityClass();
-			$out['ids'] = array_values($source->fetchField('id'));
+			$out['ids'] = $source instanceof QueryObject ? self::fetchOrderedIds($source) : array_values($source->fetchField('id'));
 			$out['dql'] = $query->getDQL();
 			$out['parameters'] = self::serializeParameters($query->getParameters());
 			return $out;
@@ -525,6 +525,33 @@ final class Exporter
 		$out['dql'] = $source->getDQL();
 		$out['parameters'] = self::serializeParameters($source->getParameters());
 		return $out;
+	}
+
+	/**
+	 * ID v poradi dotazu (razeni gridu) - radky se po davkach nacitaji podle nich. fetchField() razeni vynecha,
+	 * soubor by sel v poradi, ve kterem radky vrati databaze. Vazba na kolekci radek zdvoji, plati prvni vyskyt.
+	 *
+	 * @return list<int|string>
+	 */
+	private static function fetchOrderedIds(QueryObject $source): array
+	{
+		$qb = $source->createQueryBuilder();
+		$alias = $qb->getRootAliases()[0];
+		$select = $alias . '.id AS exportId';
+		// Jen samotna entita se nahradi ID. Jiny select zustava: razeni se muze odkazovat na jeho sloupec (AS HIDDEN)
+		// a parametry initSelect() by bez nej v dotazu nebyly. U DISTINCT MySQL a PostgreSQL odmitnou razeni podle
+		// sloupce, ktery v selectu neni.
+		implode(', ', $qb->getDQLPart('select')) === $alias && !$qb->getDQLPart('distinct')
+			? $qb->select($select)
+			: $qb->addSelect($select);
+
+		$ids = [];
+		// getQuery() query objektu, ne QueryBuilderu - doplni jeho hinty
+		foreach ($source->getQuery($qb)->getScalarResult() as $row) {
+			$ids[$row['exportId']] = $row['exportId'];
+		}
+
+		return array_values($ids);
 	}
 
 	private static function serializeParameters(iterable $parameters): array
